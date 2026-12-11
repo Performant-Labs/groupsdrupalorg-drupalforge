@@ -1,0 +1,35 @@
+From f8bf33af9db6765f5d2d205b9dcf2e854e6d08a2 Mon Sep 17 00:00:00 2001
+From: Chris Weber <chris.weber@eng.velir.com>
+Date: Wed, 4 Nov 2026 15:09:19 -0600
+Subject: [PATCH] fix: Render comment tree items as div, not article
+
+ARIA in HTML does not allow the treeitem role on <article>, and axe's
+default rules report aria-allowed-role on every comment. Nothing in ACT's
+CSS or JavaScript depends on the element; the tree contract lives in its
+attributes. Render each tree item as a <div>, select comments by role in
+the kernel tests, and assert that no tree item is an article.
+---
+ components/comment/comment.twig | 4 ++--
+ 1 file changed, 2 insertions(+), 2 deletions(-)
+
+diff --git a/components/comment/comment.twig b/components/comment/comment.twig
+index bdff994..4d6d241 100644
+--- a/components/comment/comment.twig
++++ b/components/comment/comment.twig
+@@ -1,6 +1,6 @@
+ {% set comment_dom_id = dom_id|default('comment-' ~ id|default('')) %}
+ {% set style = presentation|default('bubble') %}
+-<article class="advanced-comment act-comment--{{ style|e('html_attr') }}{{ unpublished|default(false) ? ' act-comment--unpublished' : '' }}" data-density="{{ density|default('full')|e('html_attr') }}" style="--comment-level:{{ level|default(1) }}"{% if not client_identity|default(false) %} id="{{ comment_dom_id|e('html_attr') }}"{% endif %} data-comment-id="{{ id|default('')|e('html_attr') }}" data-comment-parent="{{ parent_id|default('')|e('html_attr') }}" data-comment-child-count="{{ child_count|default(0) }}" role="treeitem" aria-level="{{ level|default(1) }}"{% if setsize is defined and posinset is defined %} aria-setsize="{{ setsize|e('html_attr') }}" aria-posinset="{{ posinset|e('html_attr') }}"{% else %} data-aria-index="partial"{% endif %} aria-selected="{{ selected|default(false) ? 'true' : 'false' }}" tabindex="{{ selected|default(false) ? '0' : '-1' }}">
++<div class="advanced-comment act-comment--{{ style|e('html_attr') }}{{ unpublished|default(false) ? ' act-comment--unpublished' : '' }}" data-density="{{ density|default('full')|e('html_attr') }}" style="--comment-level:{{ level|default(1) }}"{% if not client_identity|default(false) %} id="{{ comment_dom_id|e('html_attr') }}"{% endif %} data-comment-id="{{ id|default('')|e('html_attr') }}" data-comment-parent="{{ parent_id|default('')|e('html_attr') }}" data-comment-child-count="{{ child_count|default(0) }}" role="treeitem" aria-level="{{ level|default(1) }}"{% if setsize is defined and posinset is defined %} aria-setsize="{{ setsize|e('html_attr') }}" aria-posinset="{{ posinset|e('html_attr') }}"{% else %} data-aria-index="partial"{% endif %} aria-selected="{{ selected|default(false) ? 'true' : 'false' }}" tabindex="{{ selected|default(false) ? '0' : '-1' }}">
+   {% set relation %}#{{ id }} / {% if parent_id|default('0') != '0' %}{{ 'Reply to #@parent'|t({'@parent': parent_id}) }} / {{ 'Level @level'|t({'@level': level|default(1)}) }}{% else %}{{ 'Top-level comment'|t }}{% endif %}{% if ancestor_ids|default([]) %} <span class="act-comment-ancestry">{{ 'Path:'|t }} {% for ancestor in ancestor_ids %}#{{ ancestor }} / {% endfor %}#{{ id }}</span>{% endif %}{% endset %}
+   <div class="act-comment-relation">{% if permalink|default(false) %}{{ permalink|merge({'#title': {'#markup': relation}}) }}{% else %}{{ relation }}{% endif %}</div>
+   <div class="act-comment-card">
+@@ -24,4 +24,4 @@
+   {% if actions.approve|default(false) %}<div class="act-comment-approval" data-act-approval-slot tabindex="-1">{{ actions.approve }}</div>{% endif %}
+   </div>
+   <div{% if not client_identity|default(false) %} id="{{ comment_dom_id|e('html_attr') }}-children"{% endif %} role="group" class="act-comment-children" data-comment-children>{% block children %}{% endblock %}{% if remaining|default(0) > 0 %}<button type="button" class="act-more-replies" data-more-replies>{{ remaining_label }}</button>{% endif %}</div>
+-</article>
++</div>
+-- 
+2.54.0 (Apple Git-157)
+

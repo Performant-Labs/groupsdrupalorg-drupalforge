@@ -1,0 +1,120 @@
+From b3d678ac4dea2b2d4a0ed9afc6fcd015bc7a7272 Mon Sep 17 00:00:00 2001
+From: Chris Weber <chris.weber@eng.velir.com>
+Date: Wed, 4 Nov 2026 14:16:41 -0600
+Subject: [PATCH] feat: Dispatch an event when a reader acknowledges delivered
+ comments
+
+CommentVisitManager::acknowledge() records reads of comments delivered after
+page load by writing History's table directly, with a signed monotonic
+cutoff. History's mark-as-read route never runs for these reads, so sites
+that cache what is new to a reader (unread counts, activity lists) cannot
+tell the reader has caught up. Dispatch VisitAcknowledgedEvent after every
+accepted acknowledgement, with the reader, node and cutoff.
+---
+ advanced_comment_threads.services.yml |  2 +-
+ src/Event/VisitAcknowledgedEvent.php  | 42 +++++++++++++++++++++++++++
+ src/History/CommentVisitManager.php   |  8 +++++
+ 3 files changed, 51 insertions(+), 1 deletion(-)
+ create mode 100644 src/Event/VisitAcknowledgedEvent.php
+
+diff --git a/advanced_comment_threads.services.yml b/advanced_comment_threads.services.yml
+index 56e42ce..2d57ff9 100644
+--- a/advanced_comment_threads.services.yml
++++ b/advanced_comment_threads.services.yml
+@@ -52,7 +52,7 @@ services:
+ 
+   advanced_comment_threads.comment_visit_manager:
+     class: Drupal\advanced_comment_threads\History\CommentVisitManager
+-    arguments: ['@current_user', '@advanced_comment_threads.comment_visit_token', '@datetime.time', '@database']
++    arguments: ['@current_user', '@advanced_comment_threads.comment_visit_token', '@datetime.time', '@database', '@event_dispatcher']
+ 
+   advanced_comment_threads.comment_visit_token:
+     class: Drupal\advanced_comment_threads\History\CommentVisitToken
+diff --git a/src/Event/VisitAcknowledgedEvent.php b/src/Event/VisitAcknowledgedEvent.php
+new file mode 100644
+index 0000000..af35a4a
+--- /dev/null
++++ b/src/Event/VisitAcknowledgedEvent.php
+@@ -0,0 +1,42 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\advanced_comment_threads\Event;
++
++use Symfony\Contracts\EventDispatcher\Event;
++
++/**
++ * Dispatched after a reader's acknowledgement advanced their History record.
++ *
++ * ACT records reads of comments delivered after page load (polling, push,
++ * incremental loading) by writing History's table directly, with a signed,
++ * monotonic cutoff. History's own "mark as read" route, and anything that
++ * reacts to it, never sees these reads. Listeners can invalidate their own
++ * caches of what is new to the reader, as they would after History's route.
++ *
++ * The stored timestamp is never moved backward: when a later read already
++ * covers the cutoff, the record keeps its later value. The event is
++ * dispatched for every accepted acknowledgement either way.
++ */
++final class VisitAcknowledgedEvent extends Event {
++
++  public const NAME = 'advanced_comment_threads.visit_acknowledged';
++
++  /**
++   * Constructs an acknowledgement event.
++   *
++   * @param int $uid
++   *   The reader's user ID.
++   * @param int $nodeId
++   *   The node whose discussion was read.
++   * @param int $cutoff
++   *   The acknowledged cutoff: comments created up to this time are read.
++   */
++  public function __construct(
++    public readonly int $uid,
++    public readonly int $nodeId,
++    public readonly int $cutoff,
++  ) {}
++
++}
+diff --git a/src/History/CommentVisitManager.php b/src/History/CommentVisitManager.php
+index 8ff4307..a9ab519 100644
+--- a/src/History/CommentVisitManager.php
++++ b/src/History/CommentVisitManager.php
+@@ -5,10 +5,12 @@ declare(strict_types=1);
+ namespace Drupal\advanced_comment_threads\History;
+ 
+ use Drupal\advanced_comment_threads\CommentIndex;
++use Drupal\advanced_comment_threads\Event\VisitAcknowledgedEvent;
+ use Drupal\Component\Datetime\TimeInterface;
+ use Drupal\Core\Database\Connection;
+ use Drupal\Core\Session\AccountInterface;
+ use Drupal\node\NodeInterface;
++use Symfony\Contracts\EventDispatcher\EventDispatcherInterface;
+ 
+ /**
+  * Tracks delivered comments and monotonic reader acknowledgements.
+@@ -22,6 +24,7 @@ final readonly class CommentVisitManager {
+     private CommentVisitToken $tokens,
+     private TimeInterface $time,
+     private Connection $database,
++    private ?EventDispatcherInterface $dispatcher = NULL,
+   ) {}
+ 
+   /**
+@@ -73,6 +76,11 @@ final readonly class CommentVisitManager {
+       ])
+       ->execute();
+     drupal_static_reset('history_read_multiple');
++    // History's own route is bypassed, so tell listeners about the read.
++    $this->dispatcher?->dispatch(
++      new VisitAcknowledgedEvent((int) $this->currentUser->id(), (int) $node->id(), $cutoff),
++      VisitAcknowledgedEvent::NAME,
++    );
+     return TRUE;
+   }
+ 
+-- 
+2.54.0 (Apple Git-157)
+

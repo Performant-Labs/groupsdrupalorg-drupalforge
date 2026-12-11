@@ -5,7 +5,14 @@
 /.devpanel/dumps/
 !/.envrc
 !/.gitignore
+!/.github/
 !/LICENSE.md
+!/composer.json
+!/composer.lock
+!/patches/
+!/patches.lock.json
+!/scripts/
+!/source.json
 !/README.md
 !/drush/drush.yml
 !/logs/README.md

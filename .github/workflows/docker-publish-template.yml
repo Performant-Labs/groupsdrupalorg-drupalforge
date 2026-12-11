@@ -1,0 +1,122 @@
+# Builds the groups.drupal.org demo exactly as a Drupal Forge launch does
+# (.devpanel/init.sh in devpanel/php:8.3-base with MySQL 8.0), verifies it with
+# scripts/verify.sh, then, in the drupalforge fork only, dumps the database and
+# files (.devpanel/create_quickstart.sh) and pushes the container as the
+# quick-start image to Docker Hub (pattern: drupalforge/drupal_atk_demo).
+#
+# In Performant-Labs/groupsdrupalorg-drupalforge the job only builds and
+# verifies (every PR and every sync push is tested); the Docker Hub steps are
+# guarded to the drupalforge fork, where DOCKERHUB_USERNAME (variable) and
+# DOCKERHUB_TOKEN (secret) come from the drupalforge organization.
+name: Docker build and push template
+on:
+  push:
+    branches:
+      - main
+      - test/*
+  pull_request:
+  workflow_dispatch:
+concurrency:
+  group: ${{ github.workflow }}-${{ github.ref }}
+  cancel-in-progress: true
+env:
+  PUBLISH: ${{ github.repository == 'drupalforge/groupsdrupalorg-drupalforge' && github.event_name != 'pull_request' }}
+jobs:
+  build-application:
+    runs-on: ubuntu-latest
+    timeout-minutes: 60
+    services:
+      webserver:
+        image: devpanel/php:8.3-base
+        env:
+          DP_APP_ID: ${{ github.repository }}
+          APP_ROOT: '/var/www/html'
+          WEB_ROOT: '/var/www/html/web'
+          CODES_USER_DATA_DIR: '/var/www/html/.vscode'
+          CODES_WORKING_DIR: '/var/www/html'
+          APACHE_RUN_USER: 'www'
+          APACHE_RUN_GROUP: 'www'
+          CODES_ENABLE: 'yes'
+          DB_HOST: mysql
+          DB_PORT: 3306
+          DB_ROOT_PASSWORD: root
+          DB_NAME: drupaldb
+          DB_USER: user
+          DB_PASSWORD: password
+          DB_DRIVER: mysql
+        ports:
+          - 80:80
+        volumes:
+          - ${{ github.workspace }}:/app/
+      mysql:
+        image: mysql:8.0
+        env:
+          MYSQL_ROOT_PASSWORD: root
+          MYSQL_USER: user
+          MYSQL_PASSWORD: password
+          MYSQL_DATABASE: drupaldb
+        ports:
+          - 3306:3306
+        options: >-
+          --health-cmd="mysqladmin ping -h localhost -u root --password=root"
+          --health-interval=10s
+          --health-timeout=5s
+          --health-retries=5
+
+    steps:
+      - name: Set up Docker Environment
+        uses: docker/setup-buildx-action@v3
+
+      - name: Check out code
+        uses: actions/checkout@v4
+
+      - name: Check that composer.json and composer.lock match source.json
+        run: |
+          docker exec ${{ job.services.webserver.id }} bash -c "cd /app && php scripts/source.php check"
+
+      - name: Build the demo (.devpanel/init.sh)
+        run: |
+          # Empty APP_ROOT in place: removing the directory itself pulls the working
+          # directory out from under the image's code-server, which stops the container.
+          docker exec ${{ job.services.webserver.id }} bash -c "sudo find \$APP_ROOT -mindepth 1 -delete"
+          docker exec ${{ job.services.webserver.id }} bash -c "sudo cp -r /app/. \$APP_ROOT/."
+          docker exec ${{ job.services.webserver.id }} bash -c "sudo chown -R www:www \$APP_ROOT"
+          docker exec ${{ job.services.webserver.id }} bash -c "git config --global --add safe.directory \$APP_ROOT"
+          docker exec ${{ job.services.webserver.id }} bash -c "sudo -E \$APP_ROOT/.devpanel/custom_package_installer.sh"
+          docker exec ${{ job.services.webserver.id }} bash -c "\$APP_ROOT/.devpanel/init.sh"
+
+      - name: Verify the demo (scripts/verify.sh)
+        run: |
+          docker exec ${{ job.services.webserver.id }} bash -c "\$APP_ROOT/scripts/verify.sh"
+
+      - name: Re-run init on the built database (must not duplicate content)
+        run: |
+          docker exec ${{ job.services.webserver.id }} bash -c "\$APP_ROOT/.devpanel/init.sh"
+          docker exec ${{ job.services.webserver.id }} bash -c "\$APP_ROOT/scripts/verify.sh"
+
+      - name: Dump database and static files (.devpanel/create_quickstart.sh)
+        if: env.PUBLISH == 'true'
+        run: |
+          docker exec ${{ job.services.webserver.id }} bash -c "cd \$APP_ROOT && .devpanel/create_quickstart.sh"
+          docker exec ${{ job.services.webserver.id }} bash -c "ls -l \$APP_ROOT/.devpanel/dumps"
+
+      - name: Login to Docker Hub
+        if: env.PUBLISH == 'true'
+        uses: docker/login-action@v3
+        with:
+          username: ${{ vars.DOCKERHUB_USERNAME }}
+          password: ${{ secrets.DOCKERHUB_TOKEN }}
+
+      - name: Commit and push the container state to Docker Hub
+        if: env.PUBLISH == 'true'
+        run: |
+          docker commit ${{ job.services.webserver.id }} $IMAGE_TAG
+          docker push $IMAGE_TAG
+        env:
+          IMAGE_TAG: ${{ github.repository }}:${{ github.ref_name }}
+
+      - name: Push to tag latest
+        if: env.PUBLISH == 'true' && github.ref_name == github.event.repository.default_branch
+        run: |
+          docker commit ${{ job.services.webserver.id }} $GITHUB_REPOSITORY:latest
+          docker push $GITHUB_REPOSITORY:latest

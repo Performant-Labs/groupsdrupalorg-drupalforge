@@ -1,0 +1,47 @@
+{
+    "_hash": "b4bfb473c821380ac02cce4a9b26756002faab39de09182cd7015041b6686eef",
+    "patches": {
+        "drupal/advanced_comment_threads": [
+            {
+                "package": "drupal/advanced_comment_threads",
+                "description": "act-01: inline submission routes defer to core's comment.reply access",
+                "url": "patches/act-01-reply-access.patch",
+                "sha256": "5de46743670e27252edc1aedf14acf5dcc9d1bea6ebeeb844b67988d530fe1fb",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/advanced_comment_threads",
+                "description": "act-02: dispatch VisitAcknowledgedEvent when a reader acknowledges live replies",
+                "url": "patches/act-02-visit-event.patch",
+                "sha256": "0e5d32f7d6c5451f11d446e88743133c5a9b1743988334a271b32dc4da874244",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/advanced_comment_threads",
+                "description": "act-03: render each comment tree item as a div (treeitem role)",
+                "url": "patches/act-03-treeitem-element.patch",
+                "sha256": "800fe72988a75cdd2eb78746822d2b5fae61171506e60ca842d242969dedf695",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            },
+            {
+                "package": "drupal/advanced_comment_threads",
+                "description": "act-04: put each reply's lang and dir on its subject heading",
+                "url": "patches/act-04-subject-language.patch",
+                "sha256": "59c17b8d4b5f4787cfe6a30984b324ddc7d8c8e926fa46ed10091302f79967c4",
+                "depth": 1,
+                "extra": {
+                    "provenance": "root"
+                }
+            }
+        ]
+    }
+}

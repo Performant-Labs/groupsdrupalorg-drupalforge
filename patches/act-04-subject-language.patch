@@ -1,0 +1,84 @@
+From 49a870f0aa4775f9d77d9a1d4024a858ee7c3738 Mon Sep 17 00:00:00 2001
+From: Chris Weber <chris.weber@eng.velir.com>
+Date: Wed, 4 Nov 2026 15:56:59 -0600
+Subject: [PATCH] fix: Mark each comment subject with the comment's language
+
+The subject heading is the comment's own text, often taken from its body by
+core's comment form, but it sat outside the comment entity's lang wrapper
+and inherited the page's language. Screen readers then pronounce it in the
+wrong language, and browsers misdetect it for translation. Pass the
+comment's langcode and direction to the comment component, and put lang and
+dir on the heading (dir=auto for und and zxx).
+---
+ components/comment/comment.component.yml |  2 ++
+ components/comment/comment.twig          |  2 +-
+ src/CommentSliceRenderer.php             | 13 +++++++++++++
+ 3 files changed, 16 insertions(+), 1 deletion(-)
+
+diff --git a/components/comment/comment.component.yml b/components/comment/comment.component.yml
+index 3da9f9a..d2f3ebb 100644
+--- a/components/comment/comment.component.yml
++++ b/components/comment/comment.component.yml
+@@ -11,6 +11,8 @@ props:
+     client_identity: {title: Allocate document IDs on behavior attachment, type: boolean}
+     parent_id: {title: Parent comment ID, type: string}
+     subject: {title: Subject, type: string}
++    subject_langcode: {title: Subject language code, type: string}
++    subject_direction: {title: 'Subject text direction: ltr, rtl or auto', type: string}
+     author_name: {title: Author name, type: string}
+     created: {title: Creation timestamp, type: integer}
+     level: {title: Nesting level, type: integer}
+diff --git a/components/comment/comment.twig b/components/comment/comment.twig
+index 4d6d241..d9a2460 100644
+--- a/components/comment/comment.twig
++++ b/components/comment/comment.twig
+@@ -9,7 +9,7 @@
+   <header class="comment-summary">
+     {% if unpublished|default(false) %}<span class="act-comment-unpublished-label">{{ 'Unpublished'|t }}</span>{% endif %}
+     <span class="act-comment-byline"><span class="act-comment-avatar" aria-hidden="true">{{ author_name|default('')|slice(0, 1) }}</span><span>{{ author_name|default('') }}</span><span class="act-comment-identity" data-comment-identity hidden></span>{% if created|default(0) %}<time datetime="{{ created|date('c') }}">{{ created|format_date('short') }}</time>{% endif %}</span>
+-    <h3 class="act-comment-subject" role="heading" aria-level="{{ min(level|default(1) + 2, 6) }}"><span class="act-comment-subject-text">{{ subject|default('') }}</span><button type="button" class="comment-subject" data-select-comment aria-pressed="{{ selected|default(false) ? 'true' : 'false' }}">{{ subject|default('') }}</button></h3>
++    <h3 class="act-comment-subject" role="heading" aria-level="{{ min(level|default(1) + 2, 6) }}"{% if subject_langcode|default('') %} lang="{{ subject_langcode|e('html_attr') }}" dir="{{ subject_direction|default('auto')|e('html_attr') }}"{% endif %}><span class="act-comment-subject-text">{{ subject|default('') }}</span><button type="button" class="comment-subject" data-select-comment aria-pressed="{{ selected|default(false) ? 'true' : 'false' }}">{{ subject|default('') }}</button></h3>
+     <div class="act-comment-state-row">
+       <span class="act-comment-new-label" data-new-label hidden></span>
+       <span class="act-comment-selected" data-selected-label{% if not selected|default(false) %} hidden{% endif %}>{{ 'Selected'|t }}</span>
+diff --git a/src/CommentSliceRenderer.php b/src/CommentSliceRenderer.php
+index 7feaeed..0b8a5c9 100644
+--- a/src/CommentSliceRenderer.php
++++ b/src/CommentSliceRenderer.php
+@@ -5,6 +5,7 @@ declare(strict_types=1);
+ namespace Drupal\advanced_comment_threads;
+ 
+ use Drupal\Core\Htmx\Htmx;
++use Drupal\Core\Language\LanguageInterface;
+ use Drupal\Core\StringTranslation\TranslatableMarkup;
+ use Drupal\Core\Access\AccessResult;
+ use Drupal\Core\Security\TrustedCallbackInterface;
+@@ -49,6 +50,14 @@ final class CommentSliceRenderer implements TrustedCallbackInterface {
+     return ['renderLinks'];
+   }
+ 
++  /**
++   * Returns a text direction for a language: "auto" when it is undetermined.
++   */
++  private static function direction(LanguageInterface $language): string {
++    $unknown = [LanguageInterface::LANGCODE_NOT_SPECIFIED, LanguageInterface::LANGCODE_NOT_APPLICABLE];
++    return in_array($language->getId(), $unknown, TRUE) ? 'auto' : $language->getDirection();
++  }
++
+   /**
+    * Renders contributed comment links without duplicating ACT actions.
+    */
+@@ -286,6 +295,10 @@ final class CommentSliceRenderer implements TrustedCallbackInterface {
+           'unpublished' => !$comment->isPublished(),
+           'parent_id' => (string) ($item['parent_id'] ?? 0),
+           'subject' => (string) ($item['subject'] ?? ''),
++          // The subject is the comment's own text, often taken from its body,
++          // in the comment's language rather than the page's.
++          'subject_langcode' => $comment->language()->getId(),
++          'subject_direction' => self::direction($comment->language()),
+           'author_name' => $authorAccess->isAllowed() ? $comment->getAuthorName() : '',
+           'created' => (int) ($item['created'] ?? 0),
+           'level' => count($index->ancestorsOf($id)) + 1,
+-- 
+2.54.0 (Apple Git-157)
+
