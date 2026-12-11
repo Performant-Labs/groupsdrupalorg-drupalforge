@@ -44,7 +44,8 @@ if [ "$theme" = gdo_bluecheese ]; then pass "default theme gdo_bluecheese"; else
 
 #== Counts (Tugboat reference: 7 groups, 9 users, 15 nodes, 28 comments).
 groups=$(eval_php 'echo \Drupal::entityQuery("group")->accessCheck(FALSE)->count()->execute();')
-users=$(eval_php 'echo \Drupal::entityQuery("user")->accessCheck(FALSE)->condition("uid", 0, ">")->count()->execute();')
+# Users counts every user record, anonymous (uid 0) included, as Tugboat's count did.
+users=$(eval_php 'echo \Drupal::entityQuery("user")->accessCheck(FALSE)->count()->execute();')
 nodes=$(eval_php 'echo \Drupal::entityQuery("node")->accessCheck(FALSE)->count()->execute();')
 comments=$(eval_php 'echo \Drupal::entityQuery("comment")->accessCheck(FALSE)->count()->execute();')
 events=$(eval_php 'echo \Drupal::entityQuery("dorg_event")->accessCheck(FALSE)->count()->execute();')
@@ -70,28 +71,39 @@ expect_200 /node/2
 rendered=$(grep -o 'role="treeitem"' "$TMP/body" | wc -l | tr -d ' ')
 [ "$rendered" -ge 13 ] && pass "/node/2 renders $rendered ACT tree items" || fail "/node/2 renders $rendered ACT tree items (expected >= 13)"
 
-# Posts carrying a drupal.org event card, and each Group's events page.
-event_nodes=$(eval_php '
-  $ids = [];
-  foreach (\Drupal::service("entity_field.manager")->getFieldMap()["node"] ?? [] as $field => $info) {
-    if (str_contains($field, "event")) {
-      $ids = array_merge($ids, array_values(\Drupal::entityQuery("node")->accessCheck(FALSE)->exists($field)->execute()));
-    }
-  }
-  echo implode(" ", array_unique($ids));')
-if [ -n "$event_nodes" ]; then
-  for nid in $event_nodes; do expect_200 "/node/$nid"; done
-else
-  fail "no posts with an event field value"
+# Posts carrying a drupal.org event card render the event (labels as HTML-escaped).
+event_posts=$(eval_php '
+  $storage = \Drupal::entityTypeManager()->getStorage("node");
+  foreach ($storage->loadMultiple(\Drupal::entityQuery("node")->accessCheck(FALSE)->exists("field_post_event")->execute()) as $node) {
+    echo $node->id(), "\t", htmlspecialchars((string) $node->get("field_post_event")->entity?->label(), ENT_QUOTES), "\n";
+  }')
+if [ -z "$event_posts" ]; then
+  fail "no posts with a drupal.org event"
 fi
-chicago=$(eval_php '$g = \Drupal::entityQuery("group")->accessCheck(FALSE)->condition("label", "Drupal Chicago")->execute(); echo reset($g) ?: "";')
-if [ -n "$chicago" ]; then
-  chicago_path=$(eval_php "echo \\Drupal\\group\\Entity\\Group::load($chicago)->toUrl()->toString();")
+while IFS=$'\t' read -r nid label; do
+  [ -n "$nid" ] || continue
+  expect_200 "/node/$nid"
+  contains "/node/$nid" "$label"
+done <<< "$event_posts"
+
+# Drupal Chicago's picked events render on its Group page.
+chicago=$(eval_php '
+  $ids = \Drupal::entityQuery("group")->accessCheck(FALSE)->condition("label", "Drupal Chicago")->execute();
+  $group = $ids ? \Drupal\group\Entity\Group::load(reset($ids)) : NULL;
+  if ($group) {
+    echo $group->toUrl()->toString(), "\n";
+    foreach ($group->get("field_group_events_upcoming")->referencedEntities() as $event) {
+      echo htmlspecialchars($event->label(), ENT_QUOTES), "\n";
+    }
+  }')
+chicago_path=$(head -1 <<< "$chicago")
+if [ -n "$chicago_path" ]; then
   expect_200 "$chicago_path"
-  for route in events; do
-    fetch "$chicago_path/$route"
-    if [ "$CODE" = 200 ]; then pass "$chicago_path/$route -> 200"; else echo "INFO  $chicago_path/$route -> $CODE"; fi
-  done
+  chicago_events=$(tail -n +2 <<< "$chicago")
+  if [ -z "$chicago_events" ]; then fail "Drupal Chicago has no picked upcoming events"; fi
+  while read -r label; do
+    [ -n "$label" ] && contains "$chicago_path" "$label"
+  done <<< "$chicago_events"
 else
   fail "no Drupal Chicago group"
 fi
