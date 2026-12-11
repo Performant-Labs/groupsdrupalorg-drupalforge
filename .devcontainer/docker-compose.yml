@@ -6,4 +6,4 @@ services:
     extends:
       file: base/docker-compose.app.yml
       service: app
-    image: devpanel/php:8.6-base
+    image: devpanel/php:8.3-base

@@ -1,0 +1,141 @@
+From 11c80ab258a6d3db269e1b01ad46fca49fee16eb Mon Sep 17 00:00:00 2001
+From: Chris Weber <chris.weber@eng.velir.com>
+Date: Wed, 4 Nov 2026 14:13:19 -0600
+Subject: [PATCH] fix: Apply the host's reply access to the inline submission
+ routes
+
+The inline submit and submission diagnostic routes required only the
+site-wide "post comments" permission and view access to the node. Sites
+narrow who may reply through core's comment.reply route (for example,
+members of the content's group only), and ACT's Reply actions and inline
+form already defer to it. Make both submission routes defer to it too,
+through a new _advanced_comment_threads_reply access check, so a request
+the host would refuse is refused at the route before core's comment form
+is built.
+---
+ advanced_comment_threads.services.yml    |  8 ++++
+ src/Access/ReplyAccessCheck.php          | 58 ++++++++++++++++++++++++
+ src/Controller/CommentFormController.php |  9 +++-
+ 3 files changed, 74 insertions(+), 1 deletion(-)
+ create mode 100644 src/Access/ReplyAccessCheck.php
+
+diff --git a/advanced_comment_threads.services.yml b/advanced_comment_threads.services.yml
+index ea892f3..56e42ce 100644
+--- a/advanced_comment_threads.services.yml
++++ b/advanced_comment_threads.services.yml
+@@ -38,6 +38,14 @@ services:
+     tags:
+       - { name: cache.context }
+ 
++  # Submission routes defer to core's comment.reply access, where host sites
++  # decide who may reply.
++  advanced_comment_threads.reply_access:
++    class: Drupal\advanced_comment_threads\Access\ReplyAccessCheck
++    arguments: ['@access_manager']
++    tags:
++      - { name: access_check, applies_to: _advanced_comment_threads_reply }
++
+   advanced_comment_threads.comment_slice_renderer:
+     class: Drupal\advanced_comment_threads\CommentSliceRenderer
+     arguments: ['@entity_type.manager', '@current_user', '@access_manager']
+diff --git a/src/Access/ReplyAccessCheck.php b/src/Access/ReplyAccessCheck.php
+new file mode 100644
+index 0000000..7b28f1e
+--- /dev/null
++++ b/src/Access/ReplyAccessCheck.php
+@@ -0,0 +1,58 @@
++<?php
++
++declare(strict_types=1);
++
++namespace Drupal\advanced_comment_threads\Access;
++
++use Drupal\Core\Access\AccessManagerInterface;
++use Drupal\Core\Access\AccessResult;
++use Drupal\Core\Access\AccessResultInterface;
++use Drupal\Core\Routing\Access\AccessInterface;
++use Drupal\Core\Routing\RouteMatchInterface;
++use Drupal\Core\Session\AccountInterface;
++use Drupal\node\NodeInterface;
++
++/**
++ * Applies the host site's reply rules to ACT's submission routes.
++ *
++ * Core's comment.reply route is where Drupal and contributed modules decide
++ * who may reply to an entity: core checks "post comments", the commenting
++ * status and view access there, and modules narrow it with route
++ * requirements or route subscribers (for example, replying only as a member
++ * of the content's group). ACT's Reply actions and inline form already defer
++ * to that route. This makes the submission routes defer to it as well, so a
++ * request the host would refuse is refused at the route, before ACT builds
++ * core's comment form.
++ *
++ * @internal
++ */
++final readonly class ReplyAccessCheck implements AccessInterface {
++
++  /**
++   * The route requirement that applies this check.
++   */
++  public const REQUIREMENT = '_advanced_comment_threads_reply';
++
++  public function __construct(
++    private AccessManagerInterface $accessManager,
++  ) {}
++
++  /**
++   * Allows a request only when the account may reply to the node's field.
++   */
++  public function access(RouteMatchInterface $route_match, AccountInterface $account): AccessResultInterface {
++    $node = $route_match->getParameter('node');
++    $field_name = $route_match->getRawParameter('field_name');
++    if (!$node instanceof NodeInterface || !is_string($field_name) || !$node->hasField($field_name)
++      || $node->getFieldDefinition($field_name)->getType() !== 'comment') {
++      return AccessResult::forbidden('Replies need a comment field on a node.')->setCacheMaxAge(0);
++    }
++    return $this->accessManager->checkNamedRoute('comment.reply', [
++      'entity_type' => 'node',
++      'entity' => $node->id(),
++      'field_name' => $field_name,
++      'pid' => NULL,
++    ], $account, TRUE);
++  }
++
++}
+diff --git a/src/Controller/CommentFormController.php b/src/Controller/CommentFormController.php
+index 7205626..aa876fb 100644
+--- a/src/Controller/CommentFormController.php
++++ b/src/Controller/CommentFormController.php
+@@ -4,6 +4,7 @@ declare(strict_types=1);
+ 
+ namespace Drupal\advanced_comment_threads\Controller;
+ 
++use Drupal\advanced_comment_threads\Access\ReplyAccessCheck;
+ use Drupal\advanced_comment_threads\Form\PollingSettingsForm;
+ use Drupal\advanced_comment_threads\ActCapability;
+ use Drupal\comment\CommentInterface;
+@@ -56,6 +57,7 @@ final class CommentFormController extends ControllerBase {
+     requirements: [
+       '_entity_access' => 'node.view',
+       '_permission' => 'post comments',
++      ReplyAccessCheck::REQUIREMENT => 'TRUE',
+       '_csrf_request_header_token' => 'TRUE',
+       'node' => '\d+',
+     ],
+@@ -203,7 +205,12 @@ final class CommentFormController extends ControllerBase {
+   #[Route(
+     path: '/node/{node}/advanced-comment-threads/{field_name}/submit',
+     name: 'advanced_comment_threads.comment_submit',
+-    requirements: ['_entity_access' => 'node.view', '_permission' => 'post comments', 'node' => '\d+'],
++    requirements: [
++      '_entity_access' => 'node.view',
++      '_permission' => 'post comments',
++      ReplyAccessCheck::REQUIREMENT => 'TRUE',
++      'node' => '\d+',
++    ],
+     options: ['no_cache' => TRUE, '_htmx_route' => TRUE, 'parameters' => ['node' => ['type' => 'entity:node']]],
+     methods: ['POST'],
+   )]
+-- 
+2.54.0 (Apple Git-157)
+

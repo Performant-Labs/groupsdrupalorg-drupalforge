@@ -25,6 +25,12 @@ if [ -z "$(drush status --field=db-status)" ]; then
     drush sqlq --file=../.devpanel/dumps/db.sql.gz
     gzip .devpanel/dumps/db.sql
   fi
+  #== Extract static files (the demo's generated logos and pictures).
+  if [[ -f .devpanel/dumps/files.tgz ]]; then
+    echo 'Extract static files ...'
+    sudo mkdir -p web/sites/default/files
+    sudo tar xzf .devpanel/dumps/files.tgz -C web/sites/default/files
+  fi
 fi
 
 if [[ -n "${DB_SYNC_VOL:-}" ]]; then

@@ -1,0 +1,124 @@
+{
+    "name": "performant-labs/groupsdrupalorg-drupalforge",
+    "description": "Drupal Forge launch wrapper for the groups.drupal.org demo (drupal/groupsdrupalorg).",
+    "type": "project",
+    "license": "GPL-2.0-or-later",
+    "homepage": "https://github.com/Performant-Labs/groupsdrupalorg-drupalforge",
+    "repositories": {
+        "groupsdrupalorg": {
+            "type": "vcs",
+            "url": "https://git.drupalcode.org/issue/groupsdrupalorg-3578779.git"
+        },
+        "drupal": {
+            "type": "composer",
+            "url": "https://packages.drupal.org/8"
+        }
+    },
+    "require": {
+        "composer/installers": "^2.3",
+        "cweagans/composer-patches": "^2.0",
+        "drupal/advanced_comment_threads": "1.0.0-beta3",
+        "drupal/bluecheese": "2.x-dev#3aa4248cc2ffa67bc2e1269e725220caacf9fe9c",
+        "drupal/core-composer-scaffold": "~11.4.12",
+        "drupal/core-project-message": "~11.4.12",
+        "drupal/core-recipe-unpack": "~11.4.12",
+        "drupal/core-recommended": "~11.4.12",
+        "drupal/drupalorg_crosssite": "1.x-dev#f34c6e4b13693a4b029b8046386adb4fb99b8530",
+        "drupal/groupsdrupalorg": "dev-release/alpha1",
+        "drupal/history": "^1.0",
+        "drush/drush": "^13"
+    },
+    "conflict": {
+        "drupal/drupal": "*"
+    },
+    "minimum-stability": "dev",
+    "prefer-stable": true,
+    "config": {
+        "allow-plugins": {
+            "composer/installers": true,
+            "cweagans/composer-patches": true,
+            "drupal/core-composer-scaffold": true,
+            "drupal/core-project-message": true,
+            "drupal/core-recipe-unpack": true,
+            "php-http/discovery": true,
+            "phpstan/extension-installer": true,
+            "dealerdirect/phpcodesniffer-composer-installer": true,
+            "symfony/runtime": false,
+            "tbachert/spi": false
+        },
+        "platform": {
+            "php": "8.3.0"
+        },
+        "sort-packages": true
+    },
+    "extra": {
+        "drupal-scaffold": {
+            "locations": {
+                "web-root": "web/"
+            },
+            "file-mapping": {
+                "[web-root]/sites/default/settings.php": {
+                    "path": "web/core/assets/scaffold/files/default.settings.php",
+                    "overwrite": false
+                }
+            }
+        },
+        "installer-paths": {
+            "web/core": [
+                "type:drupal-core"
+            ],
+            "web/libraries/{$name}": [
+                "type:drupal-library"
+            ],
+            "web/modules/contrib/{$name}": [
+                "type:drupal-module"
+            ],
+            "web/profiles/contrib/{$name}": [
+                "type:drupal-profile"
+            ],
+            "web/themes/contrib/{$name}": [
+                "type:drupal-theme"
+            ],
+            "drush/Commands/contrib/{$name}": [
+                "type:drupal-drush"
+            ],
+            "web/modules/custom/{$name}": [
+                "type:drupal-custom-module"
+            ],
+            "web/profiles/custom/{$name}": [
+                "type:drupal-custom-profile"
+            ],
+            "web/themes/custom/{$name}": [
+                "type:drupal-custom-theme"
+            ],
+            "recipes/{$name}": [
+                "type:drupal-recipe"
+            ]
+        },
+        "patches": {
+            "drupal/advanced_comment_threads": [
+                {
+                    "description": "act-01: inline submission routes defer to core's comment.reply access",
+                    "url": "patches/act-01-reply-access.patch"
+                },
+                {
+                    "description": "act-02: dispatch VisitAcknowledgedEvent when a reader acknowledges live replies",
+                    "url": "patches/act-02-visit-event.patch"
+                },
+                {
+                    "description": "act-03: render each comment tree item as a div (treeitem role)",
+                    "url": "patches/act-03-treeitem-element.patch"
+                },
+                {
+                    "description": "act-04: put each reply's lang and dir on its subject heading",
+                    "url": "patches/act-04-subject-language.patch"
+                }
+            ]
+        }
+    },
+    "scripts": {
+        "post-drupal-scaffold-cmd": [
+            "cd web/sites/default && test -z \"$(grep 'include \\$devpanel_settings;' settings.php)\" && patch -Np1 --no-backup-if-mismatch -r /dev/null < ../../../.devpanel/drupal-settings.patch || :"
+        ]
+    }
+}
