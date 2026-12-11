@@ -54,6 +54,15 @@ to prove it is idempotent, and, in the
 fork only, dumps the database and files (`.devpanel/create_quickstart.sh`) and
 pushes the container to Docker Hub as the quick-start image.
 
+## The drupalforge fork
+
+Drupal Forge reads
+[`drupalforge/groupsdrupalorg-drupalforge`](https://github.com/drupalforge/groupsdrupalorg-drupalforge),
+a fork of this repository that must stay identical to `main` here (no commits of
+its own). Whatever pushes to `main` here must then sync the fork with
+`POST /repos/drupalforge/groupsdrupalorg-drupalforge/merge-upstream`
+(`{"branch": "main"}`); that push is what builds and publishes the image.
+
 ## Local development
 
 Run this repository with [DDEV](https://ddev.com) or a dev container (PHP 8.3);
