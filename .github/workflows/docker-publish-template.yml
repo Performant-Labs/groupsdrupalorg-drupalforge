@@ -76,7 +76,9 @@ jobs:
 
       - name: Build the demo (.devpanel/init.sh)
         run: |
-          docker exec ${{ job.services.webserver.id }} bash -c "sudo rm -rf \$APP_ROOT && sudo mkdir -p \$APP_ROOT"
+          # Empty APP_ROOT in place: removing the directory itself pulls the working
+          # directory out from under the image's code-server, which stops the container.
+          docker exec ${{ job.services.webserver.id }} bash -c "sudo find \$APP_ROOT -mindepth 1 -delete"
           docker exec ${{ job.services.webserver.id }} bash -c "sudo cp -r /app/. \$APP_ROOT/."
           docker exec ${{ job.services.webserver.id }} bash -c "sudo chown -R www:www \$APP_ROOT"
           docker exec ${{ job.services.webserver.id }} bash -c "git config --global --add safe.directory \$APP_ROOT"

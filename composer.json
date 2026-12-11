@@ -43,7 +43,7 @@
             "php-http/discovery": true,
             "phpstan/extension-installer": true,
             "dealerdirect/phpcodesniffer-composer-installer": true,
-            "symfony/runtime": false,
+            "symfony/runtime": true,
             "tbachert/spi": false
         },
         "platform": {
